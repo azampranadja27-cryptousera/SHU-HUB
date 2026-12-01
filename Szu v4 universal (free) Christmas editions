@@ -1,0 +1,400 @@
+-- [[ SZU HUB V4 — CHRISTMAS EDITION ]]
+-- Developer: AZAM | Access: KEYLESS FOR ALL
+-- Target: Roblox Experience (Client LocalScript + Server Script Validation)
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Debris = game:GetService("Debris")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+local RemotesFolder = ReplicatedStorage:FindFirstChild("SZU_Hub_Remotes")
+local MovementRemote = RemotesFolder and RemotesFolder:FindFirstChild("MovementAction")
+local VisualRemote = RemotesFolder and RemotesFolder:FindFirstChild("VisualAction")
+
+local HubInfo = {
+    Name = "SZU HUB",
+    Version = "V4",
+    Edition = "CHRISTMAS EDITION",
+    Developer = "AZAM",
+    Access = "KEYLESS FOR ALL"
+}
+
+local Theme = {
+    ChristmasRed = Color3.fromRGB(185, 28, 44),
+    ChristmasRedDark = Color3.fromRGB(115, 16, 28),
+    PineGreen = Color3.fromRGB(20, 74, 48),
+    PineGreenDark = Color3.fromRGB(12, 46, 30),
+    SnowWhite = Color3.fromRGB(248, 250, 252),
+    SnowMuted = Color3.fromRGB(203, 213, 225),
+    GoldAccent = Color3.fromRGB(234, 179, 8),
+    BgDark = Color3.fromRGB(15, 23, 26),
+    CardBg = Color3.fromRGB(24, 38, 42),
+    ToggleOn = Color3.fromRGB(34, 197, 94),
+    ToggleOff = Color3.fromRGB(71, 85, 105)
+}
+
+local Connections = {}
+local CharacterConnections = {}
+local IsDestroyed = false
+local IsPanelOpen = false
+
+local State = {
+    WalkSpeedEnabled = false,
+    WalkSpeedValue = 28,
+    DefaultWalkSpeed = 16,
+    Fly = false,
+    FlySpeed = 48,
+    InfiniteJump = false,
+    Dash = false,
+    DashCooldown = 1.5,
+    LastDash = 0,
+    DoubleJump = false,
+    HasDoubleJumped = false,
+    Glide = false,
+    Sprint = false,
+    SprintSpeed = 32,
+    DropKickEnabled = true,
+    DropKickCooldown = 4.0,
+    LastDropKick = 0,
+    Korblox = false,
+    Headless = false,
+    OwnerTag = false,
+    CustomNameTag = false
+}
+
+local function AddConnection(conn)
+    if conn then
+        table.insert(Connections, conn)
+    end
+    return conn
+end
+
+local function AddCharConnection(conn)
+    if conn then
+        table.insert(CharacterConnections, conn)
+    end
+    return conn
+end
+
+local function ClearCharConnections()
+    for _, conn in ipairs(CharacterConnections) do
+        if conn and conn.Connected then
+            conn:Disconnect()
+        end
+    end
+    table.clear(CharacterConnections)
+end
+
+local function CreateCorner(parent, radius)
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, radius or 10)
+    corner.Parent = parent
+    return corner
+end
+
+local function CreateStroke(parent, color, thickness)
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = color or Theme.GoldAccent
+    stroke.Thickness = thickness or 1.5
+    stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    stroke.Parent = parent
+    return stroke
+end
+
+local function CreateGradient(parent, c1, c2, rotation)
+    local grad = Instance.new("UIGradient")
+    grad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, c1),
+        ColorSequenceKeypoint.new(1, c2)
+    })
+    grad.Rotation = rotation or 90
+    grad.Parent = parent
+    return grad
+end
+
+local function MakeDraggable(guiObject, dragHandle, onClickCallback)
+    dragHandle = dragHandle or guiObject
+    local dragging = false
+    local moved = false
+    local dragInput, dragStart, startPos
+
+    AddConnection(dragHandle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            moved = false
+            dragStart = input.Position
+            startPos = guiObject.Position
+
+            local endConn
+            endConn = input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                    if endConn then endConn:Disconnect() end
+                    if not moved and onClickCallback then
+                        onClickCallback()
+                    end
+                end
+            end)
+        end
+    end))
+
+    AddConnection(dragHandle.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end))
+
+    AddConnection(UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            local delta = input.Position - dragStart
+            if delta.Magnitude > 6 then
+                moved = true
+            end
+            guiObject.Position = UDim2.new(
+                startPos.X.Scale,
+                startPos.X.Offset + delta.X,
+                startPos.Y.Scale,
+                startPos.Y.Offset + delta.Y
+            )
+        end
+    end))
+end
+
+local ExistingGui = PlayerGui:FindFirstChild("SZU_HUB_V4_CHRISTMAS")
+if ExistingGui then
+    ExistingGui:Destroy()
+end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "SZU_HUB_V4_CHRISTMAS"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = PlayerGui
+
+local function SpawnSnowflakes(container, count)
+    for i = 1, count do
+        local flake = Instance.new("Frame")
+        local size = math.random(2, 4)
+        flake.Name = "Snowflake"
+        flake.Size = UDim2.new(0, size, 0, size)
+        flake.Position = UDim2.new(math.random(), 0, math.random(), 0)
+        flake.BackgroundColor3 = Theme.SnowWhite
+        flake.BackgroundTransparency = math.random(25, 60) / 100
+        flake.BorderSizePixel = 0
+        flake.ZIndex = 2
+        CreateCorner(flake, size)
+        flake.Parent = container
+
+        task.spawn(function()
+            while not IsDestroyed and flake and flake.Parent do
+                local startX = math.random(2, 98) / 100
+                flake.Position = UDim2.new(startX, 0, -0.05, 0)
+                local duration = math.random(35, 65) / 10
+                local endX = math.clamp(startX + (math.random(-10, 10) / 100), 0.02, 0.98)
+                local tween = TweenService:Create(
+                    flake,
+                    TweenInfo.new(duration, Enum.EasingStyle.Linear),
+                    { Position = UDim2.new(endX, 0, 1.05, 0) }
+                )
+                tween:Play()
+                tween.Completed:Wait()
+            end
+        end)
+    end
+end
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainPanel"
+MainFrame.Size = UDim2.new(0, 390, 0, 265)
+MainFrame.Position = UDim2.new(0.5, -195, 0.5, -132)
+MainFrame.BackgroundColor3 = Theme.BgDark
+MainFrame.ClipsDescendants = true
+MainFrame.Visible = false
+MainFrame.Parent = ScreenGui
+CreateCorner(MainFrame, 14)
+CreateStroke(MainFrame, Theme.GoldAccent, 1.8)
+CreateGradient(MainFrame, Theme.ChristmasRedDark, Theme.PineGreenDark, 135)
+
+local SnowLayer = Instance.new("Frame")
+SnowLayer.Name = "SnowLayer"
+SnowLayer.Size = UDim2.new(1, 0, 1, 0)
+SnowLayer.BackgroundTransparency = 1
+SnowLayer.ZIndex = 2
+SnowLayer.Parent = MainFrame
+SpawnSnowflakes(SnowLayer, 14)
+
+local Header = Instance.new("Frame")
+Header.Name = "Header"
+Header.Size = UDim2.new(1, 0, 0, 38)
+Header.BackgroundColor3 = Theme.ChristmasRed
+Header.BorderSizePixel = 0
+Header.ZIndex = 3
+Header.Parent = MainFrame
+CreateCorner(Header, 14)
+CreateGradient(Header, Theme.ChristmasRed, Theme.ChristmasRedDark, 90)
+
+local HeaderTitle = Instance.new("TextLabel")
+HeaderTitle.Size = UDim2.new(1, -90, 1, 0)
+HeaderTitle.Position = UDim2.new(0, 12, 0, 0)
+HeaderTitle.BackgroundTransparency = 1
+HeaderTitle.Text = "🎄 SZU HUB V4 • CHRISTMAS"
+HeaderTitle.TextColor3 = Theme.SnowWhite
+HeaderTitle.Font = Enum.Font.GothamBold
+HeaderTitle.TextSize = 13
+HeaderTitle.TextXAlignment = Enum.TextXAlignment.Left
+HeaderTitle.ZIndex = 4
+HeaderTitle.Parent = Header
+
+local MinimizeBtn = Instance.new("TextButton")
+MinimizeBtn.Name = "MinimizeBtn"
+MinimizeBtn.Size = UDim2.new(0, 26, 0, 24)
+MinimizeBtn.Position = UDim2.new(1, -60, 0.5, -12)
+MinimizeBtn.BackgroundColor3 = Theme.PineGreen
+MinimizeBtn.Text = "—"
+MinimizeBtn.TextColor3 = Theme.SnowWhite
+MinimizeBtn.Font = Enum.Font.GothamBold
+MinimizeBtn.TextSize = 13
+MinimizeBtn.ZIndex = 4
+MinimizeBtn.Parent = Header
+CreateCorner(MinimizeBtn, 6)
+CreateStroke(MinimizeBtn, Theme.GoldAccent, 1)
+
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Name = "CloseBtn"
+CloseBtn.Size = UDim2.new(0, 26, 0, 24)
+CloseBtn.Position = UDim2.new(1, -30, 0.5, -12)
+CloseBtn.BackgroundColor3 = Theme.ChristmasRedDark
+CloseBtn.Text = "✕"
+CloseBtn.TextColor3 = Theme.SnowWhite
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.TextSize = 12
+CloseBtn.ZIndex = 4
+CloseBtn.Parent = Header
+CreateCorner(CloseBtn, 6)
+CreateStroke(CloseBtn, Theme.GoldAccent, 1)
+
+local Sidebar = Instance.new("Frame")
+Sidebar.Name = "Sidebar"
+Sidebar.Size = UDim2.new(0, 96, 1, -46)
+Sidebar.Position = UDim2.new(0, 6, 0, 42)
+Sidebar.BackgroundColor3 = Color3.fromRGB(16, 26, 24)
+Sidebar.BackgroundTransparency = 0.25
+Sidebar.ZIndex = 3
+Sidebar.Parent = MainFrame
+CreateCorner(Sidebar, 10)
+CreateStroke(Sidebar, Theme.PineGreen, 1)
+
+local SidebarLayout = Instance.new("UIListLayout")
+SidebarLayout.Padding = UDim.new(0, 5)
+SidebarLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+SidebarLayout.VerticalAlignment = Enum.VerticalAlignment.Top
+SidebarLayout.Parent = Sidebar
+
+local SidebarPad = Instance.new("UIPadding")
+SidebarPad.PaddingTop = UDim.new(0, 6)
+SidebarPad.Parent = Sidebar
+
+local RightContainer = Instance.new("Frame")
+RightContainer.Name = "RightContainer"
+RightContainer.Size = UDim2.new(1, -112, 1, -46)
+RightContainer.Position = UDim2.new(0, 106, 0, 42)
+RightContainer.BackgroundTransparency = 1
+RightContainer.ZIndex = 3
+RightContainer.Parent = MainFrame
+
+local SearchBox = Instance.new("TextBox")
+SearchBox.Name = "SearchBox"
+SearchBox.Size = UDim2.new(1, 0, 0, 26)
+SearchBox.Position = UDim2.new(0, 0, 0, 0)
+SearchBox.BackgroundColor3 = Theme.CardBg
+SearchBox.PlaceholderText = "🔍 Cari nama fitur..."
+SearchBox.PlaceholderColor3 = Theme.SnowMuted
+SearchBox.Text = ""
+SearchBox.TextColor3 = Theme.SnowWhite
+SearchBox.Font = Enum.Font.Gotham
+SearchBox.TextSize = 12
+SearchBox.ClearTextOnFocus = false
+SearchBox.ZIndex = 4
+SearchBox.Parent = RightContainer
+CreateCorner(SearchBox, 8)
+CreateStroke(SearchBox, Theme.GoldAccent, 1)
+
+local SearchPad = Instance.new("UIPadding")
+SearchPad.PaddingLeft = UDim.new(0, 8)
+SearchPad.Parent = SearchBox
+
+local ContentArea = Instance.new("Frame")
+ContentArea.Name = "ContentArea"
+ContentArea.Size = UDim2.new(1, 0, 1, -32)
+ContentArea.Position = UDim2.new(0, 0, 0, 32)
+ContentArea.BackgroundTransparency = 1
+ContentArea.ZIndex = 3
+ContentArea.Parent = RightContainer
+
+local SearchResultsFrame = Instance.new("ScrollingFrame")
+SearchResultsFrame.Name = "SearchResults"
+SearchResultsFrame.Size = UDim2.new(1, 0, 1, 0)
+SearchResultsFrame.BackgroundTransparency = 1
+SearchResultsFrame.ScrollBarThickness = 3
+SearchResultsFrame.ScrollBarImageColor3 = Theme.GoldAccent
+SearchResultsFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+SearchResultsFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+SearchResultsFrame.Visible = false
+SearchResultsFrame.ZIndex = 4
+SearchResultsFrame.Parent = ContentArea
+
+local SearchListLayout = Instance.new("UIListLayout")
+SearchListLayout.Padding = UDim.new(0, 5)
+SearchListLayout.Parent = SearchResultsFrame
+
+local TabNames = { "HOME", "MOVEMENT", "VISUAL", "PLAYER", "SETTINGS" }
+local TabPages = {}
+local TabButtons = {}
+local ActiveTab = "HOME"
+local SearchableFeatures = {}
+
+local function SwitchTab(tabName)
+    ActiveTab = tabName
+    SearchBox.Text = ""
+    SearchResultsFrame.Visible = false
+
+    for name, page in pairs(TabPages) do
+        page.Visible = (name == tabName)
+    end
+
+    for name, btn in pairs(TabButtons) do
+        local isSelected = (name == tabName)
+        TweenService:Create(btn, TweenInfo.new(0.18), {
+            BackgroundColor3 = isSelected and Theme.ChristmasRed or Theme.CardBg
+        }):Play()
+        btn.TextColor3 = isSelected and Theme.SnowWhite or Theme.SnowMuted
+    end
+end
+
+for _, tabName in ipairs(TabNames) do
+    local tabBtn = Instance.new("TextButton")
+    tabBtn.Name = tabName .. "_TabBtn"
+    tabBtn.Size = UDim2.new(0, 84, 0, 30)
+    tabBtn.BackgroundColor3 = Theme.CardBg
+    tabBtn.Text = tabName
+    tabBtn.TextColor3 = Theme.SnowMuted
+    tabBtn.Font = Enum.Font.GothamBold
+    tabBtn.TextSize = 11
+    tabBtn.ZIndex = 4
+    tabBtn.Parent = Sidebar
+    CreateCorner(tabBtn, 8)
+    TabButtons[tabName] = tabBtn
+
+    local page = Instance.new("ScrollingFrame")
+    page.Name = tabName .. "_Page"
+    page.Size = UDim2.new(1, 0, 1, 0)
+    page.BackgroundTransparency = 1
+    page.ScrollBarThickness = 3
+    page.ScrollBarImageColor3 = Theme.GoldAccent
+    page.CanvasSize = UDim2.new(0, 0, 0, 0)
+    page.AutomaticCanvasSize =
